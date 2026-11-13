@@ -60,7 +60,7 @@ bool isMovementInRange(int dx, int dy, JiggleMode mode) {
 JiggleMode getNextMode(int clickCount, JiggleMode currentMode) {
     switch (clickCount) {
         case 1:
-            return (currentMode != NONE) ? NONE : SLOW;
+            return (currentMode == SLOW) ? NONE : SLOW;
         case 2:
             return FAST;
         case 3:
@@ -92,10 +92,13 @@ void test_mode_switching_single_click_from_none(void) {
     TEST_ASSERT_EQUAL(SLOW, next);
 }
 
-void test_mode_switching_single_click_from_active(void) {
-    JiggleMode current = SLOW;
-    JiggleMode next = getNextMode(1, current);
-    TEST_ASSERT_EQUAL(NONE, next);
+void test_mode_switching_single_click_from_slow(void) {
+    TEST_ASSERT_EQUAL(NONE, getNextMode(1, SLOW));
+}
+
+void test_mode_switching_single_click_from_fast_or_zigzag(void) {
+    TEST_ASSERT_EQUAL(SLOW, getNextMode(1, FAST));
+    TEST_ASSERT_EQUAL(SLOW, getNextMode(1, ZIGZAG));
 }
 
 void test_mode_switching_double_click(void) {
@@ -204,7 +207,8 @@ void runAllTests() {
     
     // Mode switching tests
     RUN_TEST(test_mode_switching_single_click_from_none);
-    RUN_TEST(test_mode_switching_single_click_from_active);
+    RUN_TEST(test_mode_switching_single_click_from_slow);
+    RUN_TEST(test_mode_switching_single_click_from_fast_or_zigzag);
     RUN_TEST(test_mode_switching_double_click);
     RUN_TEST(test_mode_switching_triple_click);
     RUN_TEST(test_mode_switching_many_clicks);

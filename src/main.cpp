@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <BleMouse.h>
+#include <BLEDevice.h>
 #include <esp_task_wdt.h>
 #include <Preferences.h>
 
@@ -16,7 +17,7 @@
 #define DEBOUNCE_DELAY 50         // Button debounce time in ms
 #define KEEP_ALIVE_INTERVAL 30000 // BLE keep-alive interval (30 seconds)
 #define WDT_TIMEOUT 3             // Watchdog timeout in seconds
-#define RECONNECT_DELAY 500       // Delay before BLE reconnection attempt
+#define RECONNECT_DELAY 500       // Delay before advertising again after a disconnect
 
 // ============================================================================
 // JIGGLE MODE PARAMETERS (Customize these values)
@@ -105,7 +106,7 @@ void setup() {
   }
   
   Serial.println("\nButton Controls:");
-  Serial.println("  1 click  = Toggle ON/OFF (defaults to SLOW)");
+  Serial.println("  1 click  = SLOW mode (OFF when already SLOW)");
   Serial.println("  2 clicks = FAST mode");
   Serial.println("  3 clicks = ZIGZAG mode");
   Serial.println("========================================\n");
@@ -188,8 +189,7 @@ void handleButtonPress() {
 
     switch (buttonPressCount) {
       case 1:
-        // Toggle ON/OFF (defaults to SLOW when turning on)
-        newMode = (jiggleMode != NONE) ? NONE : SLOW;
+        newMode = (jiggleMode == SLOW) ? NONE : SLOW;
         break;
       case 2:
         newMode = FAST;
@@ -230,13 +230,10 @@ void handleButtonPress() {
 // ============================================================================
 // BLE CONNECTION MANAGEMENT
 // ============================================================================
-// Attempts to restart BLE service when connection is lost
-void tryReconnectBLE() {
-  Serial.println("🔄 Restarting BLE service...");
-  bleMouse.end();
+void restartAdvertising() {
   delay(RECONNECT_DELAY);
-  bleMouse.begin();
-  Serial.println("🔁 BLE service restarted and advertising");
+  BLEDevice::startAdvertising();
+  Serial.println("🔁 Advertising again");
 }
 
 // ============================================================================
@@ -259,7 +256,7 @@ void performJiggle() {
       dy = random(-FAST_RANGE, FAST_RANGE + 1);
       break;
 
-    case ZIGZAG:
+    case ZIGZAG: {
       // Directional scribbly pattern that changes every ZIGZAG_PHASE_LENGTH steps
       int directionBias = (zigzagStep / ZIGZAG_PHASE_LENGTH) % 4;
       switch (directionBias) {
@@ -282,6 +279,7 @@ void performJiggle() {
       }
       zigzagStep++;
       break;
+    }
 
     default:
       return;
@@ -310,7 +308,7 @@ void loop() {
   } else if (!connected && wasConnected) {
     Serial.println("❌ BLE Disconnected");
     wasConnected = false;
-    tryReconnectBLE();
+    restartAdvertising();
     return;
   }
 
