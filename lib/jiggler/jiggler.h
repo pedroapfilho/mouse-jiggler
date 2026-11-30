@@ -14,12 +14,15 @@ public:
 
   JiggleMode mode() const { return mode_; }
   void restoreMode(JiggleMode mode);
-  void press(uint32_t nowMs);
+  void buttonDown(uint32_t nowMs);
+  void buttonUp(uint32_t nowMs);
   void update(uint32_t nowMs);
 
 private:
   bool offers(JiggleMode mode) const;
   void selectMode(JiggleMode mode);
+  void click(uint32_t nowMs);
+  void togglePairing();
   void resolveClicks(uint32_t nowMs);
   void move();
 
@@ -30,6 +33,8 @@ private:
   RandomBetween randomBetween_;
 
   JiggleMode mode_ = JiggleMode::OFF;
+  bool buttonHeld_ = false;
+  uint32_t buttonDownMs_ = 0;
   uint8_t clickCount_ = 0;
   uint32_t lastPressMs_ = 0;
   uint32_t lastMoveMs_ = 0;

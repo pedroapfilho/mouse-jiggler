@@ -9,6 +9,7 @@
 namespace {
 
 const uint32_t MULTI_CLICK_WINDOW_MS = 500;
+const uint32_t LONG_PRESS_MS = 2000;
 const uint32_t SLOW_INTERVAL_MS = 60000;
 const int8_t SLOW_RANGE = 50;
 const int8_t ZIGZAG_RANGE = 15;
@@ -18,13 +19,23 @@ const JiggleMode ALL_MODES[] = {JiggleMode::SLOW, JiggleMode::FAST, JiggleMode::
 const JiggleMode ONLY_SLOW[] = {JiggleMode::SLOW};
 
 struct FakeMouse : Mouse {
-  bool connected = true;
+  Link linkState = Link::CONNECTED;
+  int pairingStarts = 0;
+  int pairingStops = 0;
   int moves = 0;
   int8_t lastDx = 0;
   int8_t lastDy = 0;
 
   void begin() override {}
-  bool isConnected() override { return connected; }
+  Link link() override { return linkState; }
+  void startPairing() override {
+    pairingStarts++;
+    linkState = Link::PAIRING;
+  }
+  void stopPairing() override {
+    pairingStops++;
+    linkState = Link::DISCONNECTED;
+  }
   void move(int8_t dx, int8_t dy) override {
     moves++;
     lastDx = dx;
@@ -34,15 +45,15 @@ struct FakeMouse : Mouse {
 
 struct FakeIndicator : Indicator {
   JiggleMode mode = JiggleMode::OFF;
-  bool connected = false;
+  Link link = Link::DISCONNECTED;
   int moves = 0;
   int8_t lastDx = 0;
   int8_t lastDy = 0;
 
   void begin() override {}
-  void show(JiggleMode shownMode, bool shownConnected, uint32_t) override {
+  void show(JiggleMode shownMode, Link shownLink, uint32_t) override {
     mode = shownMode;
-    connected = shownConnected;
+    link = shownLink;
   }
   void moved(int8_t dx, int8_t dy) override {
     moves++;
@@ -68,10 +79,22 @@ struct Rig {
   Rig(const JiggleMode *modes, uint8_t modeCount, Jiggler::RandomBetween randomBetween = lowestOf)
       : jiggler(mouse, indicator, modes, modeCount, randomBetween) {}
 
+  void tap() {
+    jiggler.buttonDown(now);
+    jiggler.buttonUp(now);
+  }
+
+  void hold() {
+    jiggler.buttonDown(now);
+    advance(LONG_PRESS_MS);
+    jiggler.buttonUp(now);
+    advance(0);
+  }
+
   void click(int times) {
     for (int i = 0; i < times; i++) {
       now += 100;
-      jiggler.press(now);
+      tap();
       jiggler.update(now);
     }
     now += MULTI_CLICK_WINDOW_MS + 1;
@@ -127,7 +150,7 @@ void test_extra_clicks_select_the_last_mode() {
 
 void test_selection_waits_for_the_multi_click_window() {
   Rig rig(ALL_MODES, 3);
-  rig.jiggler.press(rig.now);
+  rig.tap();
   rig.advance(MULTI_CLICK_WINDOW_MS);
   assertMode(JiggleMode::OFF, rig);
   rig.advance(1);
@@ -136,21 +159,21 @@ void test_selection_waits_for_the_multi_click_window() {
 
 void test_single_mode_device_toggles_on_every_press_without_waiting() {
   Rig rig(ONLY_SLOW, 1);
-  rig.jiggler.press(rig.now);
+  rig.tap();
   rig.advance(0);
   assertMode(JiggleMode::SLOW, rig);
-  rig.jiggler.press(rig.now);
+  rig.tap();
   rig.advance(0);
   assertMode(JiggleMode::OFF, rig);
-  rig.jiggler.press(rig.now);
-  rig.jiggler.press(rig.now);
+  rig.tap();
+  rig.tap();
   rig.advance(0);
   assertMode(JiggleMode::OFF, rig);
 }
 
 void test_moves_when_a_mode_is_selected_then_once_per_interval() {
   Rig rig(ONLY_SLOW, 1);
-  rig.jiggler.press(rig.now);
+  rig.tap();
   rig.advance(0);
   TEST_ASSERT_EQUAL(1, rig.mouse.moves);
   rig.advance(SLOW_INTERVAL_MS - 1);
@@ -167,24 +190,24 @@ void test_does_not_move_while_off() {
 
 void test_waits_for_a_connection_before_moving() {
   Rig rig(ONLY_SLOW, 1);
-  rig.mouse.connected = false;
-  rig.jiggler.press(rig.now);
+  rig.mouse.linkState = Link::DISCONNECTED;
+  rig.tap();
   rig.advance(SLOW_INTERVAL_MS * 2);
   TEST_ASSERT_EQUAL(0, rig.mouse.moves);
-  rig.mouse.connected = true;
+  rig.mouse.linkState = Link::CONNECTED;
   rig.advance(10);
   TEST_ASSERT_EQUAL(1, rig.mouse.moves);
 }
 
 void test_slow_moves_span_the_whole_range() {
   Rig lowest(ONLY_SLOW, 1, lowestOf);
-  lowest.jiggler.press(0);
+  lowest.tap();
   lowest.advance(0);
   TEST_ASSERT_EQUAL_INT8(-SLOW_RANGE, lowest.mouse.lastDx);
   TEST_ASSERT_EQUAL_INT8(-SLOW_RANGE, lowest.mouse.lastDy);
 
   Rig highest(ONLY_SLOW, 1, highestOf);
-  highest.jiggler.press(0);
+  highest.tap();
   highest.advance(0);
   TEST_ASSERT_EQUAL_INT8(SLOW_RANGE, highest.mouse.lastDx);
   TEST_ASSERT_EQUAL_INT8(SLOW_RANGE, highest.mouse.lastDy);
@@ -219,25 +242,57 @@ void test_restores_an_offered_mode_and_rejects_any_other() {
 
 void test_indicator_shows_mode_and_connection() {
   Rig rig(ONLY_SLOW, 1);
-  rig.mouse.connected = false;
-  rig.jiggler.press(rig.now);
+  rig.mouse.linkState = Link::DISCONNECTED;
+  rig.tap();
   rig.advance(0);
   TEST_ASSERT_EQUAL_UINT8((uint8_t)JiggleMode::SLOW, (uint8_t)rig.indicator.mode);
-  TEST_ASSERT_FALSE(rig.indicator.connected);
-  rig.mouse.connected = true;
+  TEST_ASSERT_EQUAL_UINT8((uint8_t)Link::DISCONNECTED, (uint8_t)rig.indicator.link);
+  rig.mouse.linkState = Link::CONNECTED;
   rig.advance(10);
-  TEST_ASSERT_TRUE(rig.indicator.connected);
+  TEST_ASSERT_EQUAL_UINT8((uint8_t)Link::CONNECTED, (uint8_t)rig.indicator.link);
 }
 
 void test_indicator_is_told_every_move() {
   Rig rig(ONLY_SLOW, 1, highestOf);
-  rig.jiggler.press(rig.now);
+  rig.tap();
   rig.advance(0);
   rig.advance(SLOW_INTERVAL_MS);
   TEST_ASSERT_EQUAL(2, rig.mouse.moves);
   TEST_ASSERT_EQUAL(2, rig.indicator.moves);
   TEST_ASSERT_EQUAL_INT8(rig.mouse.lastDx, rig.indicator.lastDx);
   TEST_ASSERT_EQUAL_INT8(rig.mouse.lastDy, rig.indicator.lastDy);
+}
+
+void test_holding_the_button_starts_pairing_and_leaves_the_mode_alone() {
+  Rig rig(ONLY_SLOW, 1);
+  rig.jiggler.buttonDown(rig.now);
+  rig.advance(LONG_PRESS_MS - 1);
+  TEST_ASSERT_EQUAL(0, rig.mouse.pairingStarts);
+  rig.advance(1);
+  TEST_ASSERT_EQUAL(1, rig.mouse.pairingStarts);
+  rig.jiggler.buttonUp(rig.now);
+  rig.advance(LONG_PRESS_MS);
+  TEST_ASSERT_EQUAL(1, rig.mouse.pairingStarts);
+  assertMode(JiggleMode::OFF, rig);
+}
+
+void test_holding_the_button_while_pairing_stops_it() {
+  Rig rig(ONLY_SLOW, 1);
+  rig.hold();
+  rig.hold();
+  TEST_ASSERT_EQUAL(1, rig.mouse.pairingStarts);
+  TEST_ASSERT_EQUAL(1, rig.mouse.pairingStops);
+}
+
+void test_pairing_pauses_movement_and_reaches_the_indicator() {
+  Rig rig(ONLY_SLOW, 1);
+  rig.tap();
+  rig.advance(0);
+  rig.hold();
+  rig.advance(SLOW_INTERVAL_MS * 2);
+  TEST_ASSERT_EQUAL(1, rig.mouse.moves);
+  TEST_ASSERT_EQUAL_UINT8((uint8_t)Link::PAIRING, (uint8_t)rig.indicator.link);
+  assertMode(JiggleMode::SLOW, rig);
 }
 
 float linear(float progress) {
@@ -293,6 +348,9 @@ int runAllTests() {
   RUN_TEST(test_restores_an_offered_mode_and_rejects_any_other);
   RUN_TEST(test_indicator_shows_mode_and_connection);
   RUN_TEST(test_indicator_is_told_every_move);
+  RUN_TEST(test_holding_the_button_starts_pairing_and_leaves_the_mode_alone);
+  RUN_TEST(test_holding_the_button_while_pairing_stops_it);
+  RUN_TEST(test_pairing_pauses_movement_and_reaches_the_indicator);
   RUN_TEST(test_tween_runs_from_its_value_to_the_target_over_its_duration);
   RUN_TEST(test_tween_aimed_mid_way_continues_from_where_it_is);
   RUN_TEST(test_finished_tween_does_not_replay_when_the_clock_wraps);

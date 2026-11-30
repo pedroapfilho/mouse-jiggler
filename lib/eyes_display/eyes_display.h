@@ -18,7 +18,7 @@ public:
   explicit EyesDisplay(const EyesDisplayPins &pins);
 
   void begin() override;
-  void show(JiggleMode mode, bool connected, uint32_t nowMs) override;
+  void show(JiggleMode mode, Link link, uint32_t nowMs) override;
   void moved(int8_t dx, int8_t dy) override;
 
 private:

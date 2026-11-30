@@ -21,5 +21,5 @@ private:
   Jiggler jiggler_;
   Bounce2::Button button_;
   Preferences preferences_;
-  bool wasConnected_ = false;
+  Link lastLink_ = Link::DISCONNECTED;
 };

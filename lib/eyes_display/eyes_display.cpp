@@ -27,6 +27,7 @@ const uint32_t PUPIL_MS = 250;
 const uint32_t BLINK_CLOSED_MS = 120;
 const uint32_t BLINK_MIN_INTERVAL_MS = 3000;
 const uint32_t BLINK_MAX_INTERVAL_MS = 7000;
+const uint32_t PAIRING_GLANCE_MS = 700;
 
 static_assert(2 * EYE_WIDTH + EYE_GAP <= LCD_LONG_SIDE && EYE_OPEN_HEIGHT <= LCD_SHORT_SIDE,
               "both eyes must fit the landscape screen");
@@ -55,17 +56,20 @@ void EyesDisplay::begin() {
   digitalWrite(pins_.backlight, HIGH);
 }
 
-void EyesDisplay::show(JiggleMode mode, bool connected, uint32_t nowMs) {
+void EyesDisplay::show(JiggleMode mode, Link link, uint32_t nowMs) {
+  bool connected = link == Link::CONNECTED;
+  bool pairing = link == Link::PAIRING;
   if (nowMs - lastBlinkMs_ >= blinkIntervalMs_) {
     lastBlinkMs_ = nowMs;
     blinkIntervalMs_ = random(BLINK_MIN_INTERVAL_MS, BLINK_MAX_INTERVAL_MS);
   }
   bool blinking = nowMs - lastBlinkMs_ < BLINK_CLOSED_MS;
-  bool open = mode != JiggleMode::OFF && connected && !blinking;
+  bool open = (pairing || (mode != JiggleMode::OFF && connected)) && !blinking;
+  bool glancesLeft = (nowMs / PAIRING_GLANCE_MS) % 2 == 0;
   lidHeight_.aim(open ? EYE_OPEN_HEIGHT : EYE_CLOSED_HEIGHT, nowMs);
   brightness_.aim(connected ? CONNECTED_BRIGHTNESS : DISCONNECTED_BRIGHTNESS, nowMs);
-  pupilX_.aim(gazeX_, nowMs);
-  pupilY_.aim(gazeY_, nowMs);
+  pupilX_.aim(pairing ? (glancesLeft ? -PUPIL_REACH_X : PUPIL_REACH_X) : gazeX_, nowMs);
+  pupilY_.aim(pairing ? 0 : gazeY_, nowMs);
 
   Frame frame = {lidHeight_.valueAt(nowMs), brightness_.valueAt(nowMs), pupilX_.valueAt(nowMs),
                  pupilY_.valueAt(nowMs)};

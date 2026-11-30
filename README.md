@@ -41,6 +41,7 @@ Clicks count as one group while each comes within 500 ms of the previous one. Th
 | Fast blink (250 ms) | FAST, connected |
 | Very fast blink (100 ms) | ZIGZAG, connected |
 | Two short flashes every second | A mode is on but no computer is connected, so no movement is sent |
+| On with a short dark blip twice a second | Pairing: waiting for another computer |
 
 ## Waveshare ESP32-C6-LCD-1.47
 
@@ -51,6 +52,7 @@ Each press of BOOT switches the jiggler on or off.
 | Open white eyes | Jiggler is on (SLOW) and a computer is connected. The pupils look in the direction of the last pointer movement |
 | Closed white eyes | Jiggler is off, a computer is connected |
 | Closed dim grey eyes | No computer is connected, so no movement is sent |
+| Open dim grey eyes looking left and right | Pairing: waiting for another computer |
 
 While no computer is connected the eyes stay closed and grey whether the jiggler is on or off. BOOT still switches it, and the eyes open as soon as a computer connects to a jiggler that is on.
 
@@ -77,6 +79,12 @@ The USB-C port of the ESP32-C6 is a fixed-function serial and JTAG port. It powe
 - After a disconnect (sleep, Bluetooth off, out of range) the board advertises again and a paired computer reconnects on its own.
 - The board stops advertising while a computer is connected, so it serves one computer at a time. With several paired computers in range, the first one to connect gets it.
 
+### Switching to another computer
+
+Hold BOOT for 2 seconds to start pairing. The board disconnects from its computer and refuses that computer while pairing lasts, so another one can take the connection: a computer that is already paired connects on its own, and a new one can be paired from its Bluetooth settings.
+
+Pairing ends when another computer connects, after 2 minutes, or when BOOT is held for 2 seconds again. After that the computer that was left can connect again. A hold does not change the mode.
+
 ## Build and flash
 
 Install [PlatformIO](https://platformio.org/install), then pick the environment of your board:
@@ -98,7 +106,7 @@ The jiggler core has no hardware dependencies and is tested on the computer:
 pio test -e native
 ```
 
-The tests cover mode selection by clicks, the single-mode on/off toggle, movement timing and ranges, the ZIGZAG directions, waiting for a connection, restoring a saved mode, and the transitions the eyes use.
+The tests cover mode selection by clicks, holding the button to pair, the single-mode on/off toggle, movement timing and ranges, the ZIGZAG directions, waiting for a connection, restoring a saved mode, and the transitions the eyes use.
 
 ## Project structure
 
@@ -131,7 +139,8 @@ A device with one mode toggles on every press. A device with several modes selec
 
 | What | Where |
 |------|-------|
-| Movement interval and range of each mode, multi-click window | `lib/jiggler/jiggler.cpp` |
+| Movement interval and range of each mode, multi-click window, how long a hold is | `lib/jiggler/jiggler.cpp` |
+| How long pairing lasts | `lib/ble_hid_mouse/ble_hid_mouse.cpp` |
 | Button debounce time | `lib/jiggler_app/jiggler_app.cpp` |
 | LED blink patterns | `lib/led_indicator/led_indicator.cpp` |
 | Eye size, colours, pupil reach and animation timing | `lib/eyes_display/eyes_display.cpp` |
@@ -142,7 +151,7 @@ A device with one mode toggles on every press. A device with several modes selec
 | Symptom | Check |
 |---------|-------|
 | Computer still goes to sleep | The jiggler is OFF (LED dark, eyes closed), or no computer is connected (LED double-blinks, eyes are closed and dim grey) |
-| Pointer does not move on this computer | Another paired computer has the connection. Turn Bluetooth off there or remove the jiggler from its Bluetooth devices |
+| Pointer does not move on this computer | Another paired computer has the connection. Hold BOOT for 2 seconds to hand it over to this one |
 | Computer does not reconnect after a firmware update | Remove the jiggler from the computer's Bluetooth devices and pair again |
 | Screen stays on the old image after flashing | The board is in download mode. Press RESET |
 

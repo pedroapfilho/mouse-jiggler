@@ -8,6 +8,7 @@ const uint32_t LOOP_DELAY_MS = 10;
 const char *const PREFERENCES_NAMESPACE = "jiggler-prefs";
 const char *const MODE_KEY = "lastMode";
 const char *const MODE_NAMES[] = {"OFF", "SLOW", "FAST", "ZIGZAG"};
+const char *const LINK_NAMES[] = {"disconnected", "pairing", "connected"};
 
 }
 
@@ -37,7 +38,10 @@ void JigglerApp::loop() {
 
   button_.update();
   if (button_.pressed()) {
-    jiggler_.press(now);
+    jiggler_.buttonDown(now);
+  }
+  if (button_.released()) {
+    jiggler_.buttonUp(now);
   }
 
   JiggleMode previousMode = jiggler_.mode();
@@ -47,10 +51,10 @@ void JigglerApp::loop() {
     logMode();
   }
 
-  bool connected = mouse_.isConnected();
-  if (connected != wasConnected_) {
-    wasConnected_ = connected;
-    Serial.println(connected ? "Mouse connected" : "Mouse disconnected");
+  Link link = mouse_.link();
+  if (link != lastLink_) {
+    lastLink_ = link;
+    Serial.printf("Mouse %s\n", LINK_NAMES[(uint8_t)link]);
   }
 
   delay(LOOP_DELAY_MS);
