@@ -1,253 +1,314 @@
-#ifdef UNIT_TEST
-    // Native testing on computer - no Arduino
-    #include <unity.h>
-    #include <stdint.h>
-    #include <stdlib.h>
-    #include <math.h>
-    
-    // Mock Arduino functions for native testing
-    #define abs(x) ((x) < 0 ? -(x) : (x))
-#else
-    // Embedded testing on ESP32
-    #include <Arduino.h>
-    #include <unity.h>
+#include <jiggler.h>
+#include <tween.h>
+#include <unity.h>
+
+#ifdef ARDUINO
+#include <Arduino.h>
 #endif
 
-// ============================================================================
-// TEST CONFIGURATION
-// ============================================================================
-// Mock values for testing without actual hardware
-#define TEST_BUTTON_PIN 9
-#define TEST_LED_PIN 8
+namespace {
 
-// Include timing constants from main
-#define DOUBLE_CLICK_TIME 500
-#define DEBOUNCE_DELAY 50
-#define SLOW_RANGE 50
-#define FAST_RANGE 3
-#define ZIGZAG_RANGE 15
-#define ZIGZAG_PHASE_LENGTH 30
+const uint32_t MULTI_CLICK_WINDOW_MS = 500;
+const uint32_t SLOW_INTERVAL_MS = 60000;
+const int8_t SLOW_RANGE = 50;
+const int8_t ZIGZAG_RANGE = 15;
+const uint8_t ZIGZAG_PHASE_LENGTH = 30;
 
-// Jiggle modes enum
-enum JiggleMode { NONE, SLOW, FAST, ZIGZAG };
+const JiggleMode ALL_MODES[] = {JiggleMode::SLOW, JiggleMode::FAST, JiggleMode::ZIGZAG};
+const JiggleMode ONLY_SLOW[] = {JiggleMode::SLOW};
 
-// ============================================================================
-// HELPER FUNCTIONS TO TEST
-// ============================================================================
+struct FakeMouse : Mouse {
+  bool connected = true;
+  int moves = 0;
+  int8_t lastDx = 0;
+  int8_t lastDy = 0;
 
-// Function to calculate movement range based on mode
-bool isMovementInRange(int dx, int dy, JiggleMode mode) {
-    int maxRange = 0;
-    
-    switch (mode) {
-        case SLOW:
-            maxRange = SLOW_RANGE;
-            break;
-        case FAST:
-            maxRange = FAST_RANGE;
-            break;
-        case ZIGZAG:
-            maxRange = ZIGZAG_RANGE;
-            break;
-        default:
-            return false;
+  void begin() override {}
+  bool isConnected() override { return connected; }
+  void move(int8_t dx, int8_t dy) override {
+    moves++;
+    lastDx = dx;
+    lastDy = dy;
+  }
+};
+
+struct FakeIndicator : Indicator {
+  JiggleMode mode = JiggleMode::OFF;
+  bool connected = false;
+  int moves = 0;
+  int8_t lastDx = 0;
+  int8_t lastDy = 0;
+
+  void begin() override {}
+  void show(JiggleMode shownMode, bool shownConnected, uint32_t) override {
+    mode = shownMode;
+    connected = shownConnected;
+  }
+  void moved(int8_t dx, int8_t dy) override {
+    moves++;
+    lastDx = dx;
+    lastDy = dy;
+  }
+};
+
+long lowestOf(long minInclusive, long) {
+  return minInclusive;
+}
+
+long highestOf(long, long maxExclusive) {
+  return maxExclusive - 1;
+}
+
+struct Rig {
+  FakeMouse mouse;
+  FakeIndicator indicator;
+  Jiggler jiggler;
+  uint32_t now = 0;
+
+  Rig(const JiggleMode *modes, uint8_t modeCount, Jiggler::RandomBetween randomBetween = lowestOf)
+      : jiggler(mouse, indicator, modes, modeCount, randomBetween) {}
+
+  void click(int times) {
+    for (int i = 0; i < times; i++) {
+      now += 100;
+      jiggler.press(now);
+      jiggler.update(now);
     }
-    
-    return (abs(dx) <= maxRange && abs(dy) <= maxRange);
+    now += MULTI_CLICK_WINDOW_MS + 1;
+    jiggler.update(now);
+  }
+
+  void advance(uint32_t ms) {
+    now += ms;
+    jiggler.update(now);
+  }
+};
+
+void assertMode(JiggleMode expected, const Rig &rig) {
+  TEST_ASSERT_EQUAL_UINT8((uint8_t)expected, (uint8_t)rig.jiggler.mode());
 }
 
-// Function to determine next mode based on click count
-JiggleMode getNextMode(int clickCount, JiggleMode currentMode) {
-    switch (clickCount) {
-        case 1:
-            return (currentMode == SLOW) ? NONE : SLOW;
-        case 2:
-            return FAST;
-        case 3:
-            return ZIGZAG;
-        default:
-            return ZIGZAG; // 4+ clicks default to ZIGZAG
+}
+
+void setUp() {}
+void tearDown() {}
+
+void test_single_click_turns_slow_on_and_off() {
+  Rig rig(ALL_MODES, 3);
+  rig.click(1);
+  assertMode(JiggleMode::SLOW, rig);
+  rig.click(1);
+  assertMode(JiggleMode::OFF, rig);
+}
+
+void test_single_click_from_another_mode_selects_slow() {
+  Rig rig(ALL_MODES, 3);
+  rig.click(2);
+  rig.click(1);
+  assertMode(JiggleMode::SLOW, rig);
+  rig.click(3);
+  rig.click(1);
+  assertMode(JiggleMode::SLOW, rig);
+}
+
+void test_click_count_selects_the_mode_at_that_position() {
+  Rig rig(ALL_MODES, 3);
+  rig.click(2);
+  assertMode(JiggleMode::FAST, rig);
+  rig.click(3);
+  assertMode(JiggleMode::ZIGZAG, rig);
+}
+
+void test_extra_clicks_select_the_last_mode() {
+  Rig rig(ALL_MODES, 3);
+  rig.click(5);
+  assertMode(JiggleMode::ZIGZAG, rig);
+}
+
+void test_selection_waits_for_the_multi_click_window() {
+  Rig rig(ALL_MODES, 3);
+  rig.jiggler.press(rig.now);
+  rig.advance(MULTI_CLICK_WINDOW_MS);
+  assertMode(JiggleMode::OFF, rig);
+  rig.advance(1);
+  assertMode(JiggleMode::SLOW, rig);
+}
+
+void test_single_mode_device_toggles_on_every_press_without_waiting() {
+  Rig rig(ONLY_SLOW, 1);
+  rig.jiggler.press(rig.now);
+  rig.advance(0);
+  assertMode(JiggleMode::SLOW, rig);
+  rig.jiggler.press(rig.now);
+  rig.advance(0);
+  assertMode(JiggleMode::OFF, rig);
+  rig.jiggler.press(rig.now);
+  rig.jiggler.press(rig.now);
+  rig.advance(0);
+  assertMode(JiggleMode::OFF, rig);
+}
+
+void test_moves_when_a_mode_is_selected_then_once_per_interval() {
+  Rig rig(ONLY_SLOW, 1);
+  rig.jiggler.press(rig.now);
+  rig.advance(0);
+  TEST_ASSERT_EQUAL(1, rig.mouse.moves);
+  rig.advance(SLOW_INTERVAL_MS - 1);
+  TEST_ASSERT_EQUAL(1, rig.mouse.moves);
+  rig.advance(1);
+  TEST_ASSERT_EQUAL(2, rig.mouse.moves);
+}
+
+void test_does_not_move_while_off() {
+  Rig rig(ALL_MODES, 3);
+  rig.advance(SLOW_INTERVAL_MS * 2);
+  TEST_ASSERT_EQUAL(0, rig.mouse.moves);
+}
+
+void test_waits_for_a_connection_before_moving() {
+  Rig rig(ONLY_SLOW, 1);
+  rig.mouse.connected = false;
+  rig.jiggler.press(rig.now);
+  rig.advance(SLOW_INTERVAL_MS * 2);
+  TEST_ASSERT_EQUAL(0, rig.mouse.moves);
+  rig.mouse.connected = true;
+  rig.advance(10);
+  TEST_ASSERT_EQUAL(1, rig.mouse.moves);
+}
+
+void test_slow_moves_span_the_whole_range() {
+  Rig lowest(ONLY_SLOW, 1, lowestOf);
+  lowest.jiggler.press(0);
+  lowest.advance(0);
+  TEST_ASSERT_EQUAL_INT8(-SLOW_RANGE, lowest.mouse.lastDx);
+  TEST_ASSERT_EQUAL_INT8(-SLOW_RANGE, lowest.mouse.lastDy);
+
+  Rig highest(ONLY_SLOW, 1, highestOf);
+  highest.jiggler.press(0);
+  highest.advance(0);
+  TEST_ASSERT_EQUAL_INT8(SLOW_RANGE, highest.mouse.lastDx);
+  TEST_ASSERT_EQUAL_INT8(SLOW_RANGE, highest.mouse.lastDy);
+}
+
+void test_zigzag_turns_through_four_directions() {
+  const int8_t expected[4][2] = {
+    {ZIGZAG_RANGE, ZIGZAG_RANGE}, {0, ZIGZAG_RANGE}, {0, 0}, {ZIGZAG_RANGE, 0}};
+  Rig rig(ALL_MODES, 3, highestOf);
+  rig.click(3);
+
+  for (int phase = 0; phase < 8; phase++) {
+    TEST_ASSERT_EQUAL_INT8(expected[phase % 4][0], rig.mouse.lastDx);
+    TEST_ASSERT_EQUAL_INT8(expected[phase % 4][1], rig.mouse.lastDy);
+    for (int step = 0; step < ZIGZAG_PHASE_LENGTH; step++) {
+      rig.advance(50);
     }
+  }
 }
 
-// Function to calculate LED blink interval based on mode
-unsigned long getLEDBlinkInterval(JiggleMode mode) {
-    switch (mode) {
-        case SLOW:   return 1000;
-        case FAST:   return 250;
-        case ZIGZAG: return 100;
-        case NONE:
-        default:     return 0;
-    }
+void test_restores_an_offered_mode_and_rejects_any_other() {
+  Rig offered(ALL_MODES, 3);
+  offered.jiggler.restoreMode(JiggleMode::FAST);
+  assertMode(JiggleMode::FAST, offered);
+
+  Rig notOffered(ONLY_SLOW, 1);
+  notOffered.jiggler.restoreMode(JiggleMode::ZIGZAG);
+  assertMode(JiggleMode::OFF, notOffered);
+  notOffered.jiggler.restoreMode((JiggleMode)200);
+  assertMode(JiggleMode::OFF, notOffered);
 }
 
-// ============================================================================
-// UNIT TESTS
-// ============================================================================
-
-// Test: Mode switching logic
-void test_mode_switching_single_click_from_none(void) {
-    JiggleMode current = NONE;
-    JiggleMode next = getNextMode(1, current);
-    TEST_ASSERT_EQUAL(SLOW, next);
+void test_indicator_shows_mode_and_connection() {
+  Rig rig(ONLY_SLOW, 1);
+  rig.mouse.connected = false;
+  rig.jiggler.press(rig.now);
+  rig.advance(0);
+  TEST_ASSERT_EQUAL_UINT8((uint8_t)JiggleMode::SLOW, (uint8_t)rig.indicator.mode);
+  TEST_ASSERT_FALSE(rig.indicator.connected);
+  rig.mouse.connected = true;
+  rig.advance(10);
+  TEST_ASSERT_TRUE(rig.indicator.connected);
 }
 
-void test_mode_switching_single_click_from_slow(void) {
-    TEST_ASSERT_EQUAL(NONE, getNextMode(1, SLOW));
+void test_indicator_is_told_every_move() {
+  Rig rig(ONLY_SLOW, 1, highestOf);
+  rig.jiggler.press(rig.now);
+  rig.advance(0);
+  rig.advance(SLOW_INTERVAL_MS);
+  TEST_ASSERT_EQUAL(2, rig.mouse.moves);
+  TEST_ASSERT_EQUAL(2, rig.indicator.moves);
+  TEST_ASSERT_EQUAL_INT8(rig.mouse.lastDx, rig.indicator.lastDx);
+  TEST_ASSERT_EQUAL_INT8(rig.mouse.lastDy, rig.indicator.lastDy);
 }
 
-void test_mode_switching_single_click_from_fast_or_zigzag(void) {
-    TEST_ASSERT_EQUAL(SLOW, getNextMode(1, FAST));
-    TEST_ASSERT_EQUAL(SLOW, getNextMode(1, ZIGZAG));
+float linear(float progress) {
+  return progress;
 }
 
-void test_mode_switching_double_click(void) {
-    JiggleMode current = NONE;
-    JiggleMode next = getNextMode(2, current);
-    TEST_ASSERT_EQUAL(FAST, next);
+void test_tween_runs_from_its_value_to_the_target_over_its_duration() {
+  Tween tween(10, 200, linear);
+  tween.aim(110, 1000);
+  TEST_ASSERT_EQUAL_INT16(10, tween.valueAt(1000));
+  TEST_ASSERT_EQUAL_INT16(60, tween.valueAt(1100));
+  TEST_ASSERT_EQUAL_INT16(110, tween.valueAt(1200));
+  TEST_ASSERT_EQUAL_INT16(110, tween.valueAt(5000));
 }
 
-void test_mode_switching_triple_click(void) {
-    JiggleMode current = NONE;
-    JiggleMode next = getNextMode(3, current);
-    TEST_ASSERT_EQUAL(ZIGZAG, next);
+void test_tween_aimed_mid_way_continues_from_where_it_is() {
+  Tween tween(0, 200, linear);
+  tween.aim(100, 0);
+  tween.aim(0, 100);
+  TEST_ASSERT_EQUAL_INT16(50, tween.valueAt(100));
+  TEST_ASSERT_EQUAL_INT16(25, tween.valueAt(200));
+  TEST_ASSERT_EQUAL_INT16(0, tween.valueAt(300));
 }
 
-void test_mode_switching_many_clicks(void) {
-    JiggleMode current = NONE;
-    JiggleMode next = getNextMode(5, current);
-    TEST_ASSERT_EQUAL(ZIGZAG, next);
+void test_finished_tween_does_not_replay_when_the_clock_wraps() {
+  Tween tween(0, 200, linear);
+  tween.aim(100, UINT32_MAX - 300);
+  TEST_ASSERT_EQUAL_INT16(100, tween.valueAt(UINT32_MAX));
+  TEST_ASSERT_EQUAL_INT16(100, tween.valueAt(UINT32_MAX - 300 + 50));
 }
 
-// Test: Movement range validation
-void test_slow_mode_movement_range(void) {
-    // Test maximum values
-    TEST_ASSERT_TRUE(isMovementInRange(SLOW_RANGE, SLOW_RANGE, SLOW));
-    TEST_ASSERT_TRUE(isMovementInRange(-SLOW_RANGE, -SLOW_RANGE, SLOW));
-    
-    // Test out of range
-    TEST_ASSERT_FALSE(isMovementInRange(SLOW_RANGE + 1, 0, SLOW));
-    TEST_ASSERT_FALSE(isMovementInRange(0, SLOW_RANGE + 1, SLOW));
+void test_easings_start_at_zero_and_end_at_one() {
+  TEST_ASSERT_EQUAL_FLOAT(0, easeOutQuint(0));
+  TEST_ASSERT_EQUAL_FLOAT(1, easeOutQuint(1));
+  TEST_ASSERT_EQUAL_FLOAT(0, easeInOutQuart(0));
+  TEST_ASSERT_EQUAL_FLOAT(0.5f, easeInOutQuart(0.5f));
+  TEST_ASSERT_EQUAL_FLOAT(1, easeInOutQuart(1));
 }
 
-void test_fast_mode_movement_range(void) {
-    // Test maximum values
-    TEST_ASSERT_TRUE(isMovementInRange(FAST_RANGE, FAST_RANGE, FAST));
-    TEST_ASSERT_TRUE(isMovementInRange(-FAST_RANGE, -FAST_RANGE, FAST));
-    
-    // Test out of range
-    TEST_ASSERT_FALSE(isMovementInRange(FAST_RANGE + 1, 0, FAST));
-    TEST_ASSERT_FALSE(isMovementInRange(0, FAST_RANGE + 1, FAST));
+int runAllTests() {
+  UNITY_BEGIN();
+  RUN_TEST(test_single_click_turns_slow_on_and_off);
+  RUN_TEST(test_single_click_from_another_mode_selects_slow);
+  RUN_TEST(test_click_count_selects_the_mode_at_that_position);
+  RUN_TEST(test_extra_clicks_select_the_last_mode);
+  RUN_TEST(test_selection_waits_for_the_multi_click_window);
+  RUN_TEST(test_single_mode_device_toggles_on_every_press_without_waiting);
+  RUN_TEST(test_moves_when_a_mode_is_selected_then_once_per_interval);
+  RUN_TEST(test_does_not_move_while_off);
+  RUN_TEST(test_waits_for_a_connection_before_moving);
+  RUN_TEST(test_slow_moves_span_the_whole_range);
+  RUN_TEST(test_zigzag_turns_through_four_directions);
+  RUN_TEST(test_restores_an_offered_mode_and_rejects_any_other);
+  RUN_TEST(test_indicator_shows_mode_and_connection);
+  RUN_TEST(test_indicator_is_told_every_move);
+  RUN_TEST(test_tween_runs_from_its_value_to_the_target_over_its_duration);
+  RUN_TEST(test_tween_aimed_mid_way_continues_from_where_it_is);
+  RUN_TEST(test_finished_tween_does_not_replay_when_the_clock_wraps);
+  RUN_TEST(test_easings_start_at_zero_and_end_at_one);
+  return UNITY_END();
 }
 
-void test_zigzag_mode_movement_range(void) {
-    // Test maximum values
-    TEST_ASSERT_TRUE(isMovementInRange(ZIGZAG_RANGE, ZIGZAG_RANGE, ZIGZAG));
-    TEST_ASSERT_TRUE(isMovementInRange(-ZIGZAG_RANGE, -ZIGZAG_RANGE, ZIGZAG));
-    
-    // Test out of range
-    TEST_ASSERT_FALSE(isMovementInRange(ZIGZAG_RANGE + 1, 0, ZIGZAG));
-    TEST_ASSERT_FALSE(isMovementInRange(0, ZIGZAG_RANGE + 1, ZIGZAG));
-}
-
-void test_none_mode_returns_false(void) {
-    TEST_ASSERT_FALSE(isMovementInRange(0, 0, NONE));
-}
-
-// Test: LED blink intervals
-void test_led_blink_interval_slow(void) {
-    TEST_ASSERT_EQUAL(1000, getLEDBlinkInterval(SLOW));
-}
-
-void test_led_blink_interval_fast(void) {
-    TEST_ASSERT_EQUAL(250, getLEDBlinkInterval(FAST));
-}
-
-void test_led_blink_interval_zigzag(void) {
-    TEST_ASSERT_EQUAL(100, getLEDBlinkInterval(ZIGZAG));
-}
-
-void test_led_blink_interval_none(void) {
-    TEST_ASSERT_EQUAL(0, getLEDBlinkInterval(NONE));
-}
-
-// Test: Configuration constants
-void test_timing_constants(void) {
-    TEST_ASSERT_EQUAL(500, DOUBLE_CLICK_TIME);
-    TEST_ASSERT_EQUAL(50, DEBOUNCE_DELAY);
-    TEST_ASSERT_TRUE(DEBOUNCE_DELAY < DOUBLE_CLICK_TIME);
-}
-
-void test_range_constants(void) {
-    TEST_ASSERT_EQUAL(50, SLOW_RANGE);
-    TEST_ASSERT_EQUAL(3, FAST_RANGE);
-    TEST_ASSERT_EQUAL(15, ZIGZAG_RANGE);
-    
-    // Verify ranges are positive
-    TEST_ASSERT_TRUE(SLOW_RANGE > 0);
-    TEST_ASSERT_TRUE(FAST_RANGE > 0);
-    TEST_ASSERT_TRUE(ZIGZAG_RANGE > 0);
-    
-    // Verify range relationships
-    TEST_ASSERT_TRUE(SLOW_RANGE > FAST_RANGE);
-    TEST_ASSERT_TRUE(SLOW_RANGE > ZIGZAG_RANGE);
-}
-
-void test_zigzag_phase_length(void) {
-    TEST_ASSERT_EQUAL(30, ZIGZAG_PHASE_LENGTH);
-    TEST_ASSERT_TRUE(ZIGZAG_PHASE_LENGTH > 0);
-}
-
-// ============================================================================
-// TEST RUNNER
-// ============================================================================
-
-void runAllTests() {
-    UNITY_BEGIN();
-    
-    // Mode switching tests
-    RUN_TEST(test_mode_switching_single_click_from_none);
-    RUN_TEST(test_mode_switching_single_click_from_slow);
-    RUN_TEST(test_mode_switching_single_click_from_fast_or_zigzag);
-    RUN_TEST(test_mode_switching_double_click);
-    RUN_TEST(test_mode_switching_triple_click);
-    RUN_TEST(test_mode_switching_many_clicks);
-    
-    // Movement range tests
-    RUN_TEST(test_slow_mode_movement_range);
-    RUN_TEST(test_fast_mode_movement_range);
-    RUN_TEST(test_zigzag_mode_movement_range);
-    RUN_TEST(test_none_mode_returns_false);
-    
-    // LED tests
-    RUN_TEST(test_led_blink_interval_slow);
-    RUN_TEST(test_led_blink_interval_fast);
-    RUN_TEST(test_led_blink_interval_zigzag);
-    RUN_TEST(test_led_blink_interval_none);
-    
-    // Configuration tests
-    RUN_TEST(test_timing_constants);
-    RUN_TEST(test_range_constants);
-    RUN_TEST(test_zigzag_phase_length);
-    
-    UNITY_END();
-}
-
-#ifdef UNIT_TEST
-// Native testing (runs on computer)
-int main(int argc, char **argv) {
-    runAllTests();
-    return 0;
-}
-#else
-// Embedded testing (runs on ESP32)
+#ifdef ARDUINO
 void setup() {
-    delay(2000); // Wait for serial connection
-    runAllTests();
+  delay(2000);
+  runAllTests();
 }
 
-void loop() {
-    // Nothing to do here
+void loop() {}
+#else
+int main() {
+  return runAllTests();
 }
 #endif
-

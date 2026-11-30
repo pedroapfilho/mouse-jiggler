@@ -1,293 +1,161 @@
-# 🖱️ BLE Mouse Jiggler
+# BLE Mouse Jiggler
 
-A Bluetooth Low Energy (BLE) mouse jiggler for ESP32-C3 that prevents your computer from going to sleep by simulating subtle mouse movements. Perfect for keeping your system active during presentations, downloads, or monitoring tasks.
+Firmware that turns an ESP32 board into a Bluetooth mouse which moves the pointer on its own, so the connected computer stays awake. One jiggler core runs on every supported board; each board adds its own mouse transport and indicator.
 
-## ✨ Features
+## Devices
 
-- **Three Jiggle Modes**:
-  - 🟢 **SLOW**: Infrequent large movements (60s intervals, ±50px) - Battery friendly
-  - ⚡ **FAST**: Frequent small movements (1s intervals, ±3px) - More natural
-  - 🌀 **ZIGZAG**: Continuous scribbly pattern (50ms intervals, ±15px) - Most natural, most active
+| Device | PlatformIO environment | Indicator | Modes | Bluetooth name |
+|--------|------------------------|-----------|-------|----------------|
+| ESP32-C3 DevKitM-1 | `esp32-c3-devkitm-1` | LED on GPIO 8 (active-LOW) | SLOW, FAST, ZIGZAG | Bluetooth Mouse |
+| Waveshare ESP32-C6-LCD-1.47 | `esp32-c6-lcd-1-47` | Eyes on the 172×320 LCD | SLOW (on/off) | Bluetooth Mouse 2 |
 
-- **Smart Control**:
-  - Simple button interface with multi-click detection
-  - Visual LED feedback for mode and connection status
-  - Persistent mode memory (remembers last mode after restart)
+Both boards use their BOOT button on GPIO 9.
 
-- **Reliable Operation**:
-  - Automatic BLE reconnection on disconnect
-  - Proper button debouncing for reliable input
-  - Watchdog timer protection
-  - Connection keep-alive mechanism
+## Modes
 
-## 🔧 Hardware Requirements
+| Mode | Movement |
+|------|----------|
+| SLOW | Random move within ±50 px every 60 s |
+| FAST | Random move within ±3 px every 1 s |
+| ZIGZAG | Move within ±15 px every 50 ms, turning to the next of four diagonal directions every 30 moves |
+| OFF | No movement, so the computer can go to sleep |
 
-- **Microcontroller**: ESP32-C3 DevKit M-1 (or compatible ESP32-C3 board)
-- **Button**: Connected to GPIO 9 (with internal pull-up)
-- **LED**: Connected to GPIO 8 (Active-LOW configuration)
-- **USB Cable**: For programming and power
+The pointer moves once as soon as a mode is selected, then at the mode's interval. The mode is saved, so the jiggler starts in the same mode the next time it is powered on.
 
-### Pin Configuration
-
-| Component | GPIO Pin | Notes |
-|-----------|----------|-------|
-| Button    | 9        | Active-LOW with internal pull-up |
-| LED       | 8        | Active-LOW (LOW = ON, HIGH = OFF) |
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-1. Install [PlatformIO](https://platformio.org/install) (either CLI or IDE extension)
-2. Install USB drivers for ESP32-C3 (usually automatic on most systems)
-3. On an Apple Silicon Mac, install Rosetta 2 (`softwareupdate --install-rosetta`): PlatformIO ships the pinned compiler as an Intel binary, and without Rosetta the build fails with `Bad CPU type in executable`
-
-### Build and Upload
-
-1. **Clone or download this repository**
-
-2. **Open the project in PlatformIO**:
-   ```bash
-   cd mouse-jiggler
-   ```
-
-3. **Build the project**:
-   ```bash
-   pio run
-   ```
-
-4. **Run tests** (optional, recommended):
-   ```bash
-   pio test -e native
-   ```
-
-5. **Upload to your ESP32-C3**:
-   ```bash
-   pio run --target upload
-   ```
-
-6. **Monitor serial output** (optional, for debugging):
-   ```bash
-   pio device monitor
-   ```
-
-### First Time Setup
-
-1. Power on the device
-2. On your computer, go to Bluetooth settings
-3. Look for "Bluetooth Mouse" in available devices
-4. Pair and connect
-
-## 📖 Usage
-
-### Button Controls
+## ESP32-C3 DevKitM-1
 
 The number of clicks selects the mode, whatever mode the jiggler is in.
 
 | Clicks | Result |
 |--------|--------|
-| **1 click** | SLOW mode. If the jiggler is already in SLOW, it turns OFF |
-| **2 clicks** | FAST mode |
-| **3 or more clicks** | ZIGZAG mode |
+| 1 | SLOW. If the jiggler is already in SLOW, it turns OFF |
+| 2 | FAST |
+| 3 or more | ZIGZAG |
 
-Clicks count as one group while each comes within 500ms of the previous one. The mode changes 500ms after the last click and is saved, so the jiggler starts in the same mode the next time it is powered on.
+Clicks count as one group while each comes within 500 ms of the previous one. The mode changes 500 ms after the last click.
 
-To turn the jiggler off from FAST or ZIGZAG, click once for SLOW, wait for the LED to change to the slow blink, and click once more. Two clicks less than 500ms apart select FAST.
-
-### Checking That It Works
-
-1. Click three times. The pointer scribbles on the connected computer, which shows which computer has the jiggler.
-2. Click once. The LED changes to the slow blink: SLOW mode is on and the pointer moves once every 60 seconds.
-
-A dark LED means the jiggler is OFF.
-
-### LED Indicators
-
-| LED Pattern | Meaning |
+| LED pattern | Meaning |
 |-------------|---------|
-| **Solid OFF** | Jiggler is OFF and sends no movement, so the computer can go to sleep |
-| **Slow blink** (1s) | SLOW mode active and connected |
-| **Fast blink** (250ms) | FAST mode active and connected |
-| **Very fast blink** (100ms) | ZIGZAG mode active and connected |
-| **Double-blink** (two short flashes every second) | A mode is on but no computer is connected, so no movement is sent |
+| Off | Jiggler is OFF |
+| Slow blink (1 s) | SLOW, connected |
+| Fast blink (250 ms) | FAST, connected |
+| Very fast blink (100 ms) | ZIGZAG, connected |
+| Two short flashes every second | A mode is on but no computer is connected, so no movement is sent |
 
-### Connection
+## Waveshare ESP32-C6-LCD-1.47
 
-- The jiggler moves the pointer only while a computer is connected over Bluetooth.
-- When the computer disconnects (sleep, Bluetooth off, out of range), the jiggler starts advertising again after 500ms and a paired computer reconnects on its own. This works for any number of disconnects without restarting the jiggler.
-- The jiggler stops advertising while a computer is connected, so it serves one computer at a time. With several paired computers in range, the first one to connect gets it.
+Each press of BOOT switches the jiggler on or off.
 
-### Serial Monitor Output
+| Screen | Meaning |
+|--------|---------|
+| Open white eyes | Jiggler is on (SLOW) and a computer is connected. The pupils look in the direction of the last pointer movement |
+| Closed white eyes | Jiggler is off, a computer is connected |
+| Closed dim grey eyes | No computer is connected, so no movement is sent |
 
-Connect to the serial monitor at **115200 baud** to see:
-- Connection status
-- Mode changes
-- Advertising restarts after a disconnect
-- Startup information
+While no computer is connected the eyes stay closed and grey whether the jiggler is on or off. BOOT still switches it, and the eyes open as soon as a computer connects to a jiggler that is on.
 
-## ⚙️ Configuration
+Changes are animated: the lids open and close, the pupils glide to the new direction, and white fades to grey.
 
-You can customize the jiggle behavior by editing the constants in `src/main.cpp`:
+Open eyes blink every 3 to 7 seconds. The blink is drawn by the main loop, so eyes that keep blinking show the firmware is running.
 
-### Jiggle Mode Parameters
+| Signal | GPIO |
+|--------|------|
+| LCD MOSI | 6 |
+| LCD SCLK | 7 |
+| LCD CS | 14 |
+| LCD DC | 15 |
+| LCD RST | 21 |
+| LCD backlight | 22 |
+| RGB LED (kept off) | 8 |
 
-```cpp
-// SLOW Mode
-#define SLOW_INTERVAL 60000   // Time between movements (ms)
-#define SLOW_RANGE 50         // Movement range in pixels
+The USB-C port of the ESP32-C6 is a fixed-function serial and JTAG port. It powers and flashes the board but cannot act as a USB mouse, so this board connects over Bluetooth.
 
-// FAST Mode
-#define FAST_INTERVAL 1000    // Time between movements (ms)
-#define FAST_RANGE 3          // Movement range in pixels
+## Connection
 
-// ZIGZAG Mode
-#define ZIGZAG_INTERVAL 50        // Time between movements (ms)
-#define ZIGZAG_RANGE 15           // Movement range in pixels
-#define ZIGZAG_PHASE_LENGTH 30    // Steps before changing direction
-```
+- Pair once: power the board, open the computer's Bluetooth settings and connect to the board's Bluetooth name.
+- The jiggler moves the pointer only while a computer is connected.
+- After a disconnect (sleep, Bluetooth off, out of range) the board advertises again and a paired computer reconnects on its own.
+- The board stops advertising while a computer is connected, so it serves one computer at a time. With several paired computers in range, the first one to connect gets it.
 
-### Timing Configuration
+## Build and flash
 
-```cpp
-#define DOUBLE_CLICK_TIME 500     // Multi-click detection window (ms)
-#define DEBOUNCE_DELAY 50         // Button debounce time (ms)
-#define KEEP_ALIVE_INTERVAL 30000 // BLE keep-alive interval (ms)
-```
-
-### Hardware Configuration
-
-```cpp
-#define BUTTON_PIN 9  // GPIO pin for button
-#define LED_PIN 8     // GPIO pin for LED
-```
-
-## 🔋 Battery Life Tips
-
-- Use **SLOW mode** for maximum battery life (60s intervals)
-- **FAST mode** provides a good balance between naturalness and power consumption
-- **ZIGZAG mode** is most active and will drain battery fastest
-- The device will automatically enter low-power mode when jiggling is OFF
-
-## 🧪 Testing
-
-This project includes a comprehensive unit test suite powered by PlatformIO's testing framework.
-
-### Run Tests
+Install [PlatformIO](https://platformio.org/install), then pick the environment of your board:
 
 ```bash
-# Run all tests (native - on your computer, no hardware needed)
+pio run -e esp32-c6-lcd-1-47 -t upload
+pio device monitor
+```
+
+The serial monitor (115200 baud) prints the mode and connection changes.
+
+If the board was plugged in with BOOT held, it stays in download mode after flashing. Press RESET or replug it to start the firmware.
+
+## Tests
+
+The jiggler core has no hardware dependencies and is tested on the computer:
+
+```bash
 pio test -e native
-
-# Run tests on the actual ESP32-C3 device (requires device connected)
-pio test -e esp32-c3-devkitm-1
-
-# Verbose output
-pio test -e native --verbose
 ```
 
-### Test Coverage
+The tests cover mode selection by clicks, the single-mode on/off toggle, movement timing and ranges, the ZIGZAG directions, waiting for a connection, restoring a saved mode, and the transitions the eyes use.
 
-The test suite validates:
-- ✅ Mode switching logic (single, double, triple clicks)
-- ✅ Movement range validation for all modes
-- ✅ LED blink interval calculations
-- ✅ Configuration constant validation
-- ✅ Edge cases and boundary conditions
-
-### Writing Tests
-
-See [`test/TESTING.md`](test/TESTING.md) for detailed information on:
-- How to write new tests
-- Test structure and best practices
-- Running specific tests
-- Debugging failed tests
-- Integration testing
-
-**Example test:**
-```cpp
-void test_slow_mode_movement_range(void) {
-    TEST_ASSERT_TRUE(isMovementInRange(50, 50, SLOW));
-    TEST_ASSERT_FALSE(isMovementInRange(51, 0, SLOW));
-}
-```
-
-## 🛠️ Troubleshooting
-
-### Computer still goes to sleep
-
-1. LED off: the jiggler is OFF. Click once for SLOW mode
-2. LED double-blinks: no computer is connected. Check Bluetooth on the computer
-3. LED blinks steadily but the pointer does not move on this computer: another paired computer has the connection. Turn Bluetooth off on that computer, or remove the jiggler from its Bluetooth devices
-
-### Device won't connect via Bluetooth
-
-1. Make sure BLE is enabled on your computer
-2. Try removing/unpairing the device and reconnecting
-3. Check the LED - double-blink pattern means disconnected
-4. Monitor serial output for connection status
-5. Try power-cycling the ESP32-C3
-
-### Button not responding
-
-1. Check that button is properly connected to GPIO 9
-2. Verify internal pull-up is working (button should be active-LOW)
-3. Try increasing `DEBOUNCE_DELAY` if experiencing bouncing
-4. Check serial monitor to see if button presses are detected
-
-### LED not working
-
-1. Verify LED is connected to GPIO 8
-2. Check LED polarity (this code assumes Active-LOW)
-3. If using Active-HIGH LED, invert the logic in `updateLED()` function
-
-### Mouse movements not happening
-
-1. Verify BLE connection is established
-2. Check that a jiggle mode is active (LED should be blinking)
-3. Monitor serial output to see if movements are being sent
-4. Try different modes (some might be more noticeable than others)
-
-## 📁 Project Structure
+## Project structure
 
 ```
-mouse-jiggler/
-├── src/
-│   └── main.cpp                    # Main application code
-├── test/
-│   ├── test_mouse_jiggler.cpp      # Unit tests
-│   ├── TESTING.md                  # Testing guide
-│   └── README                      # PlatformIO test info
-├── include/                        # Header files (if any)
-├── lib/                            # Custom libraries
-├── platformio.ini                  # PlatformIO configuration
-└── README.md                       # This file
+lib/
+├── jiggler/          Core logic: modes, click selection, movement timing. Defines the Mouse and Indicator interfaces
+├── jiggler_app/      Arduino runtime shared by every board: button, saved mode, serial log, watchdog
+├── ble_hid_mouse/    Mouse over Bluetooth LE HID
+├── led_indicator/    Indicator: blink patterns on one LED
+├── eyes_display/     Indicator: eyes on a 172×320 ST7789 LCD
+└── tween/            Timed, interruptible value transitions for the eyes
+src/
+├── esp32-c3-devkitm-1/main.cpp    Pins and parts of the ESP32-C3 board
+└── esp32-c6-lcd-1-47/main.cpp     Pins and parts of the ESP32-C6 LCD board
+test/
+└── test_mouse_jiggler.cpp         Tests of the jiggler core
 ```
 
-## 🔬 Technical Details
+A board's `main.cpp` only lists its pins, its modes, its `Mouse` and its `Indicator`, and hands them to `JigglerApp`.
 
-- **Platform**: ESP32-C3 (RISC-V based)
-- **Framework**: Arduino core 2.0.17 (PlatformIO platform `espressif32` 6.12.0, pinned in `platformio.ini`)
-- **BLE Library**: ESP32 BLE Mouse 0.3.1 by T-vK
-- **Build System**: PlatformIO
-- **Language**: C++
+### Adding a device
 
-## 📝 License
+1. Create a folder in `src/` named after the new environment, with a `main.cpp` that lists the board's pins, its modes, a `Mouse` and an `Indicator`.
+2. Add the environment to `platformio.ini` with `extends = esp32`, the board, and a `build_src_filter` that selects that folder, as the two existing environments do.
+3. For a new transport (USB HID on an ESP32-S2 or S3) or a new indicator, add a library in `lib/` that implements `Mouse` or `Indicator`.
+
+A device with one mode toggles on every press. A device with several modes selects them by click count, in the order of its mode list.
+
+## Configuration
+
+| What | Where |
+|------|-------|
+| Movement interval and range of each mode, multi-click window | `lib/jiggler/jiggler.cpp` |
+| Button debounce time | `lib/jiggler_app/jiggler_app.cpp` |
+| LED blink patterns | `lib/led_indicator/led_indicator.cpp` |
+| Eye size, colours, pupil reach and animation timing | `lib/eyes_display/eyes_display.cpp` |
+| Pins, modes and Bluetooth name of a board | `src/<environment>/main.cpp` |
+
+## Troubleshooting
+
+| Symptom | Check |
+|---------|-------|
+| Computer still goes to sleep | The jiggler is OFF (LED dark, eyes closed), or no computer is connected (LED double-blinks, eyes are closed and dim grey) |
+| Pointer does not move on this computer | Another paired computer has the connection. Turn Bluetooth off there or remove the jiggler from its Bluetooth devices |
+| Computer does not reconnect after a firmware update | Remove the jiggler from the computer's Bluetooth devices and pair again |
+| Screen stays on the old image after flashing | The board is in download mode. Press RESET |
+
+## Technical details
+
+- Framework: Arduino core 3.3.13 through the [pioarduino](https://github.com/pioarduino/platform-espressif32) platform, pinned in `platformio.ini`
+- Bluetooth: the core's BLE library (NimBLE) with its HID device profile
+- Libraries: Bounce2 for the button, Adafruit ST7789 for the LCD
+
+## License
 
 This project is open source. Feel free to modify and use it for your own purposes.
 
-## 🤝 Contributing
+## Disclaimer
 
-Suggestions and improvements are welcome! Feel free to:
-- Report bugs
-- Suggest new features
-- Submit pull requests
-- Improve documentation
-
-## ⚠️ Disclaimer
-
-This device is intended for legitimate use cases such as preventing sleep during presentations, monitoring tasks, or media playback. Please respect your organization's policies and use responsibly.
-
----
-
-**Made with ❤️ for productivity**
-
+This device is intended for legitimate use such as preventing sleep during presentations, monitoring tasks or media playback. Respect your organization's policies.
