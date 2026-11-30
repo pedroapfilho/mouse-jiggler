@@ -50,8 +50,8 @@ Each press of BOOT switches the jiggler on or off.
 |--------|---------|
 | Two open eyes | Jiggler is on (SLOW) |
 | Two closed eyes | Jiggler is off |
-
-The eyes show the on/off state only. They stay open while no computer is connected, and no movement is sent until one connects.
+| Green eyes | A computer is connected |
+| Red eyes | No computer is connected, so no movement is sent |
 
 | Signal | GPIO |
 |--------|------|
@@ -128,14 +128,14 @@ A device with one mode toggles on every press. A device with several modes selec
 | Movement interval and range of each mode, multi-click window | `lib/jiggler/jiggler.cpp` |
 | Button debounce time | `lib/jiggler_app/jiggler_app.cpp` |
 | LED blink patterns | `lib/led_indicator/led_indicator.cpp` |
-| Eye size and colour | `lib/eyes_display/eyes_display.cpp` |
+| Eye size and colours | `lib/eyes_display/eyes_display.cpp` |
 | Pins, modes and Bluetooth name of a board | `src/<environment>/main.cpp` |
 
 ## Troubleshooting
 
 | Symptom | Check |
 |---------|-------|
-| Computer still goes to sleep | The jiggler is OFF (LED dark, eyes closed), or no computer is connected (LED double-blinks) |
+| Computer still goes to sleep | The jiggler is OFF (LED dark, eyes closed), or no computer is connected (LED double-blinks, eyes are red) |
 | Pointer does not move on this computer | Another paired computer has the connection. Turn Bluetooth off there or remove the jiggler from its Bluetooth devices |
 | Computer does not reconnect after a firmware update | Remove the jiggler from the computer's Bluetooth devices and pair again |
 | Screen stays on the old image after flashing | The board is in download mode. Press RESET |

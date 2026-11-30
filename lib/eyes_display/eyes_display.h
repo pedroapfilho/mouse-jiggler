@@ -20,10 +20,11 @@ public:
   void show(JiggleMode mode, bool connected, uint32_t nowMs) override;
 
 private:
-  void draw(bool open);
+  void draw(bool open, bool connected);
 
   EyesDisplayPins pins_;
   Adafruit_ST7789 lcd_;
   bool drawn_ = false;
   bool open_ = false;
+  bool connected_ = false;
 };
