@@ -24,6 +24,9 @@ const uint16_t BACKGROUND_COLOR = ST77XX_BLACK;
 const uint32_t LID_MS = 200;
 const uint32_t BRIGHTNESS_MS = 200;
 const uint32_t PUPIL_MS = 250;
+const uint32_t BLINK_CLOSED_MS = 120;
+const uint32_t BLINK_MIN_INTERVAL_MS = 3000;
+const uint32_t BLINK_MAX_INTERVAL_MS = 7000;
 
 static_assert(2 * EYE_WIDTH + EYE_GAP <= LCD_LONG_SIDE && EYE_OPEN_HEIGHT <= LCD_SHORT_SIDE,
               "both eyes must fit the landscape screen");
@@ -53,7 +56,12 @@ void EyesDisplay::begin() {
 }
 
 void EyesDisplay::show(JiggleMode mode, bool connected, uint32_t nowMs) {
-  bool open = mode != JiggleMode::OFF && connected;
+  if (nowMs - lastBlinkMs_ >= blinkIntervalMs_) {
+    lastBlinkMs_ = nowMs;
+    blinkIntervalMs_ = random(BLINK_MIN_INTERVAL_MS, BLINK_MAX_INTERVAL_MS);
+  }
+  bool blinking = nowMs - lastBlinkMs_ < BLINK_CLOSED_MS;
+  bool open = mode != JiggleMode::OFF && connected && !blinking;
   lidHeight_.aim(open ? EYE_OPEN_HEIGHT : EYE_CLOSED_HEIGHT, nowMs);
   brightness_.aim(connected ? CONNECTED_BRIGHTNESS : DISCONNECTED_BRIGHTNESS, nowMs);
   pupilX_.aim(gazeX_, nowMs);

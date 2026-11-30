@@ -56,6 +56,8 @@ While no computer is connected the eyes stay closed and grey whether the jiggler
 
 Changes are animated: the lids open and close, the pupils glide to the new direction, and white fades to grey.
 
+Open eyes blink every 3 to 7 seconds. The blink is drawn by the main loop, so eyes that keep blinking show the firmware is running.
+
 | Signal | GPIO |
 |--------|------|
 | LCD MOSI | 6 |

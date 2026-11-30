@@ -42,5 +42,7 @@ private:
   Tween pupilY_;
   int16_t gazeX_ = 0;
   int16_t gazeY_ = 0;
+  uint32_t lastBlinkMs_ = 0;
+  uint32_t blinkIntervalMs_ = 0;
   Frame drawn_;
 };
