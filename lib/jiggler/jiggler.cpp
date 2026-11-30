@@ -3,6 +3,7 @@
 namespace {
 
 const uint32_t MULTI_CLICK_WINDOW_MS = 500;
+const uint32_t LONG_PRESS_MS = 2000;
 const uint8_t ZIGZAG_PHASE_LENGTH = 30;
 const uint8_t ZIGZAG_PHASES = 4;
 
@@ -39,7 +40,19 @@ void Jiggler::restoreMode(JiggleMode mode) {
   selectMode(offers(mode) ? mode : JiggleMode::OFF);
 }
 
-void Jiggler::press(uint32_t nowMs) {
+void Jiggler::buttonDown(uint32_t nowMs) {
+  buttonHeld_ = true;
+  buttonDownMs_ = nowMs;
+}
+
+void Jiggler::buttonUp(uint32_t nowMs) {
+  if (buttonHeld_) {
+    click(nowMs);
+  }
+  buttonHeld_ = false;
+}
+
+void Jiggler::click(uint32_t nowMs) {
   resolveClicks(nowMs);
   if (clickCount_ < UINT8_MAX) {
     clickCount_++;
@@ -48,9 +61,14 @@ void Jiggler::press(uint32_t nowMs) {
 }
 
 void Jiggler::update(uint32_t nowMs) {
+  if (buttonHeld_ && nowMs - buttonDownMs_ >= LONG_PRESS_MS) {
+    buttonHeld_ = false;
+    togglePairing();
+  }
   resolveClicks(nowMs);
 
-  bool connected = mouse_.isConnected();
+  Link link = mouse_.link();
+  bool connected = link == Link::CONNECTED;
   bool intervalElapsed = nowMs - lastMoveMs_ >= profileOf(mode_).intervalMs;
   if (connected && mode_ != JiggleMode::OFF && (moveDue_ || intervalElapsed)) {
     move();
@@ -58,7 +76,7 @@ void Jiggler::update(uint32_t nowMs) {
     moveDue_ = false;
   }
 
-  indicator_.show(mode_, connected, nowMs);
+  indicator_.show(mode_, link, nowMs);
 }
 
 bool Jiggler::offers(JiggleMode mode) const {
@@ -74,6 +92,14 @@ void Jiggler::selectMode(JiggleMode mode) {
   mode_ = mode;
   moveDue_ = true;
   zigzagStep_ = 0;
+}
+
+void Jiggler::togglePairing() {
+  if (mouse_.link() == Link::PAIRING) {
+    mouse_.stopPairing();
+  } else {
+    mouse_.startPairing();
+  }
 }
 
 void Jiggler::resolveClicks(uint32_t nowMs) {

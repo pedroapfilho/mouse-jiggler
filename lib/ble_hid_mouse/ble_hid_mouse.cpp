@@ -13,6 +13,7 @@ const uint8_t HID_COUNTRY_NOT_LOCALIZED = 0x00;
 const uint8_t HID_FLAG_NORMALLY_CONNECTABLE = 0x02;
 const uint8_t NO_REPORT_ID = 0;
 const uint8_t BATTERY_PERCENT = 100;
+const uint32_t PAIRING_WINDOW_MS = 120000;
 
 const uint8_t BOOT_MOUSE_REPORT_MAP[] = {
   USAGE_PAGE(1), 0x01,
@@ -53,6 +54,7 @@ void BleHidMouse::begin() {
   BLESecurity::setAuthenticationMode(true, false, true);
 
   server_ = BLEDevice::createServer();
+  server_->setCallbacks(this);
   server_->advertiseOnDisconnect(true);
 
   BLEHIDDevice *hid = new BLEHIDDevice(server_);
@@ -70,8 +72,38 @@ void BleHidMouse::begin() {
   BLEDevice::startAdvertising();
 }
 
-bool BleHidMouse::isConnected() {
-  return server_->getConnectedCount() > 0;
+Link BleHidMouse::link() {
+  if (pairing_ && millis() - pairingStartMs_ >= PAIRING_WINDOW_MS) {
+    pairing_ = false;
+  }
+  if (pairing_) {
+    return Link::PAIRING;
+  }
+  return server_->getConnectedCount() > 0 ? Link::CONNECTED : Link::DISCONNECTED;
+}
+
+void BleHidMouse::startPairing() {
+  refusedComputer_ = lastComputer_;
+  pairingStartMs_ = millis();
+  pairing_ = true;
+  if (server_->getConnectedCount() > 0) {
+    server_->disconnect(server_->getConnId());
+  }
+}
+
+void BleHidMouse::stopPairing() {
+  pairing_ = false;
+}
+
+void BleHidMouse::onConnect(BLEServer *server, ble_gap_conn_desc *connection) {
+  BLEAddress computer(connection->peer_id_addr);
+  if (pairing_ && computer == refusedComputer_) {
+    server->disconnect(connection->conn_handle);
+    return;
+  }
+  pairing_ = false;
+  lastComputer_ = computer;
+  Serial.printf("Computer %s connected\n", computer.toString().c_str());
 }
 
 void BleHidMouse::move(int8_t dx, int8_t dy) {

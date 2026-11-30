@@ -8,7 +8,7 @@ public:
   LedIndicator(uint8_t pin, uint8_t onLevel);
 
   void begin() override;
-  void show(JiggleMode mode, bool connected, uint32_t nowMs) override;
+  void show(JiggleMode mode, Link link, uint32_t nowMs) override;
 
 private:
   uint8_t pin_;

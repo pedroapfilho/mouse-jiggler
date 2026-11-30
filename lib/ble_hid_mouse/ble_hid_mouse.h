@@ -3,17 +3,26 @@
 #include <BLEDevice.h>
 #include <mouse.h>
 
-class BleHidMouse : public Mouse {
+class BleHidMouse : public Mouse, private BLEServerCallbacks {
 public:
   BleHidMouse(const char *name, const char *manufacturer);
 
   void begin() override;
-  bool isConnected() override;
+  Link link() override;
   void move(int8_t dx, int8_t dy) override;
+  void startPairing() override;
+  void stopPairing() override;
 
 private:
+  using BLEServerCallbacks::onConnect;
+  void onConnect(BLEServer *server, ble_gap_conn_desc *connection) override;
+
   const char *name_;
   const char *manufacturer_;
   BLEServer *server_ = nullptr;
   BLECharacteristic *inputReport_ = nullptr;
+  BLEAddress lastComputer_;
+  BLEAddress refusedComputer_;
+  bool pairing_ = false;
+  uint32_t pairingStartMs_ = 0;
 };
