@@ -2,6 +2,7 @@
 
 #include <Adafruit_ST7789.h>
 #include <indicator.h>
+#include <tween.h>
 
 struct EyesDisplayPins {
   int8_t mosi;
@@ -18,13 +19,28 @@ public:
 
   void begin() override;
   void show(JiggleMode mode, bool connected, uint32_t nowMs) override;
+  void moved(int8_t dx, int8_t dy) override;
 
 private:
-  void draw(bool open, bool connected);
+  struct Frame {
+    int16_t lidHeight;
+    int16_t brightness;
+    int16_t pupilX;
+    int16_t pupilY;
+
+    bool operator==(const Frame &) const = default;
+  };
+
+  void draw(const Frame &frame);
 
   EyesDisplayPins pins_;
   Adafruit_ST7789 lcd_;
-  bool drawn_ = false;
-  bool open_ = false;
-  bool connected_ = false;
+  GFXcanvas16 eye_;
+  Tween lidHeight_;
+  Tween brightness_;
+  Tween pupilX_;
+  Tween pupilY_;
+  int16_t gazeX_ = 0;
+  int16_t gazeY_ = 0;
+  Frame drawn_;
 };

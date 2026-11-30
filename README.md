@@ -48,10 +48,13 @@ Each press of BOOT switches the jiggler on or off.
 
 | Screen | Meaning |
 |--------|---------|
-| Two open eyes | Jiggler is on (SLOW) |
-| Two closed eyes | Jiggler is off |
-| Green eyes | A computer is connected |
-| Red eyes | No computer is connected, so no movement is sent |
+| Open white eyes | Jiggler is on (SLOW) and a computer is connected. The pupils look in the direction of the last pointer movement |
+| Closed white eyes | Jiggler is off, a computer is connected |
+| Closed dim grey eyes | No computer is connected, so no movement is sent |
+
+While no computer is connected the eyes stay closed and grey whether the jiggler is on or off. BOOT still switches it, and the eyes open as soon as a computer connects to a jiggler that is on.
+
+Changes are animated: the lids open and close, the pupils glide to the new direction, and white fades to grey.
 
 | Signal | GPIO |
 |--------|------|
@@ -93,7 +96,7 @@ The jiggler core has no hardware dependencies and is tested on the computer:
 pio test -e native
 ```
 
-The tests cover mode selection by clicks, the single-mode on/off toggle, movement timing and ranges, the ZIGZAG directions, waiting for a connection and restoring a saved mode.
+The tests cover mode selection by clicks, the single-mode on/off toggle, movement timing and ranges, the ZIGZAG directions, waiting for a connection, restoring a saved mode, and the transitions the eyes use.
 
 ## Project structure
 
@@ -103,7 +106,8 @@ lib/
 ├── jiggler_app/      Arduino runtime shared by every board: button, saved mode, serial log, watchdog
 ├── ble_hid_mouse/    Mouse over Bluetooth LE HID
 ├── led_indicator/    Indicator: blink patterns on one LED
-└── eyes_display/     Indicator: eyes on a 172×320 ST7789 LCD
+├── eyes_display/     Indicator: eyes on a 172×320 ST7789 LCD
+└── tween/            Timed, interruptible value transitions for the eyes
 src/
 ├── esp32-c3-devkitm-1/main.cpp    Pins and parts of the ESP32-C3 board
 └── esp32-c6-lcd-1-47/main.cpp     Pins and parts of the ESP32-C6 LCD board
@@ -128,14 +132,14 @@ A device with one mode toggles on every press. A device with several modes selec
 | Movement interval and range of each mode, multi-click window | `lib/jiggler/jiggler.cpp` |
 | Button debounce time | `lib/jiggler_app/jiggler_app.cpp` |
 | LED blink patterns | `lib/led_indicator/led_indicator.cpp` |
-| Eye size and colours | `lib/eyes_display/eyes_display.cpp` |
+| Eye size, colours, pupil reach and animation timing | `lib/eyes_display/eyes_display.cpp` |
 | Pins, modes and Bluetooth name of a board | `src/<environment>/main.cpp` |
 
 ## Troubleshooting
 
 | Symptom | Check |
 |---------|-------|
-| Computer still goes to sleep | The jiggler is OFF (LED dark, eyes closed), or no computer is connected (LED double-blinks, eyes are red) |
+| Computer still goes to sleep | The jiggler is OFF (LED dark, eyes closed), or no computer is connected (LED double-blinks, eyes are closed and dim grey) |
 | Pointer does not move on this computer | Another paired computer has the connection. Turn Bluetooth off there or remove the jiggler from its Bluetooth devices |
 | Computer does not reconnect after a firmware update | Remove the jiggler from the computer's Bluetooth devices and pair again |
 | Screen stays on the old image after flashing | The board is in download mode. Press RESET |

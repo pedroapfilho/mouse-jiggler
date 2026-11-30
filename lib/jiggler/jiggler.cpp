@@ -113,4 +113,5 @@ void Jiggler::move() {
   int8_t dx = randomBetween_(minDx, maxDx + 1);
   int8_t dy = randomBetween_(minDy, maxDy + 1);
   mouse_.move(dx, dy);
+  indicator_.moved(dx, dy);
 }

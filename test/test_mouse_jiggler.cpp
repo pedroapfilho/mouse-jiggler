@@ -1,4 +1,5 @@
 #include <jiggler.h>
+#include <tween.h>
 #include <unity.h>
 
 #ifdef ARDUINO
@@ -34,11 +35,19 @@ struct FakeMouse : Mouse {
 struct FakeIndicator : Indicator {
   JiggleMode mode = JiggleMode::OFF;
   bool connected = false;
+  int moves = 0;
+  int8_t lastDx = 0;
+  int8_t lastDy = 0;
 
   void begin() override {}
   void show(JiggleMode shownMode, bool shownConnected, uint32_t) override {
     mode = shownMode;
     connected = shownConnected;
+  }
+  void moved(int8_t dx, int8_t dy) override {
+    moves++;
+    lastDx = dx;
+    lastDy = dy;
   }
 };
 
@@ -220,6 +229,54 @@ void test_indicator_shows_mode_and_connection() {
   TEST_ASSERT_TRUE(rig.indicator.connected);
 }
 
+void test_indicator_is_told_every_move() {
+  Rig rig(ONLY_SLOW, 1, highestOf);
+  rig.jiggler.press(rig.now);
+  rig.advance(0);
+  rig.advance(SLOW_INTERVAL_MS);
+  TEST_ASSERT_EQUAL(2, rig.mouse.moves);
+  TEST_ASSERT_EQUAL(2, rig.indicator.moves);
+  TEST_ASSERT_EQUAL_INT8(rig.mouse.lastDx, rig.indicator.lastDx);
+  TEST_ASSERT_EQUAL_INT8(rig.mouse.lastDy, rig.indicator.lastDy);
+}
+
+float linear(float progress) {
+  return progress;
+}
+
+void test_tween_runs_from_its_value_to_the_target_over_its_duration() {
+  Tween tween(10, 200, linear);
+  tween.aim(110, 1000);
+  TEST_ASSERT_EQUAL_INT16(10, tween.valueAt(1000));
+  TEST_ASSERT_EQUAL_INT16(60, tween.valueAt(1100));
+  TEST_ASSERT_EQUAL_INT16(110, tween.valueAt(1200));
+  TEST_ASSERT_EQUAL_INT16(110, tween.valueAt(5000));
+}
+
+void test_tween_aimed_mid_way_continues_from_where_it_is() {
+  Tween tween(0, 200, linear);
+  tween.aim(100, 0);
+  tween.aim(0, 100);
+  TEST_ASSERT_EQUAL_INT16(50, tween.valueAt(100));
+  TEST_ASSERT_EQUAL_INT16(25, tween.valueAt(200));
+  TEST_ASSERT_EQUAL_INT16(0, tween.valueAt(300));
+}
+
+void test_finished_tween_does_not_replay_when_the_clock_wraps() {
+  Tween tween(0, 200, linear);
+  tween.aim(100, UINT32_MAX - 300);
+  TEST_ASSERT_EQUAL_INT16(100, tween.valueAt(UINT32_MAX));
+  TEST_ASSERT_EQUAL_INT16(100, tween.valueAt(UINT32_MAX - 300 + 50));
+}
+
+void test_easings_start_at_zero_and_end_at_one() {
+  TEST_ASSERT_EQUAL_FLOAT(0, easeOutQuint(0));
+  TEST_ASSERT_EQUAL_FLOAT(1, easeOutQuint(1));
+  TEST_ASSERT_EQUAL_FLOAT(0, easeInOutQuart(0));
+  TEST_ASSERT_EQUAL_FLOAT(0.5f, easeInOutQuart(0.5f));
+  TEST_ASSERT_EQUAL_FLOAT(1, easeInOutQuart(1));
+}
+
 int runAllTests() {
   UNITY_BEGIN();
   RUN_TEST(test_single_click_turns_slow_on_and_off);
@@ -235,6 +292,11 @@ int runAllTests() {
   RUN_TEST(test_zigzag_turns_through_four_directions);
   RUN_TEST(test_restores_an_offered_mode_and_rejects_any_other);
   RUN_TEST(test_indicator_shows_mode_and_connection);
+  RUN_TEST(test_indicator_is_told_every_move);
+  RUN_TEST(test_tween_runs_from_its_value_to_the_target_over_its_duration);
+  RUN_TEST(test_tween_aimed_mid_way_continues_from_where_it_is);
+  RUN_TEST(test_finished_tween_does_not_replay_when_the_clock_wraps);
+  RUN_TEST(test_easings_start_at_zero_and_end_at_one);
   return UNITY_END();
 }
 
