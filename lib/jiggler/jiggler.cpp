@@ -90,6 +90,7 @@ bool Jiggler::offers(JiggleMode mode) const {
 
 void Jiggler::selectMode(JiggleMode mode) {
   mode_ = mode;
+  mouse_.setReachable(mode != JiggleMode::OFF);
   moveDue_ = true;
   zigzagStep_ = 0;
 }
