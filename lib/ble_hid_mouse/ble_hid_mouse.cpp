@@ -55,7 +55,6 @@ void BleHidMouse::begin() {
 
   server_ = BLEDevice::createServer();
   server_->setCallbacks(this);
-  server_->advertiseOnDisconnect(true);
 
   BLEHIDDevice *hid = new BLEHIDDevice(server_);
   hid->manufacturer()->setValue(manufacturer_);
@@ -69,12 +68,11 @@ void BleHidMouse::begin() {
   BLEAdvertising *advertising = BLEDevice::getAdvertising();
   advertising->setAppearance(HID_MOUSE);
   advertising->addServiceUUID(hid->hidService()->getUUID());
-  BLEDevice::startAdvertising();
 }
 
 Link BleHidMouse::link() {
   if (pairing_ && millis() - pairingStartMs_ >= PAIRING_WINDOW_MS) {
-    pairing_ = false;
+    stopPairing();
   }
   if (pairing_) {
     return Link::PAIRING;
@@ -89,10 +87,31 @@ void BleHidMouse::startPairing() {
   if (server_->getConnectedCount() > 0) {
     server_->disconnect(server_->getConnId());
   }
+  advertiseIfNeeded();
 }
 
 void BleHidMouse::stopPairing() {
   pairing_ = false;
+  advertiseIfNeeded();
+}
+
+void BleHidMouse::setReachable(bool reachable) {
+  reachable_ = reachable;
+  advertiseIfNeeded();
+}
+
+void BleHidMouse::advertiseIfNeeded() {
+  BLEAdvertising *advertising = BLEDevice::getAdvertising();
+  bool needed = (reachable_ || pairing_) && server_->getConnectedCount() == 0;
+  if (needed == advertising->isAdvertising()) {
+    return;
+  }
+  if (needed) {
+    advertising->start();
+  } else {
+    advertising->stop();
+  }
+  Serial.printf("Advertising %s\n", advertising->isAdvertising() ? "on" : "off");
 }
 
 void BleHidMouse::onConnect(BLEServer *server, ble_gap_conn_desc *connection) {
@@ -104,6 +123,10 @@ void BleHidMouse::onConnect(BLEServer *server, ble_gap_conn_desc *connection) {
   pairing_ = false;
   lastComputer_ = computer;
   Serial.printf("Computer %s connected\n", computer.toString().c_str());
+}
+
+void BleHidMouse::onDisconnect(BLEServer *, ble_gap_conn_desc *) {
+  advertiseIfNeeded();
 }
 
 void BleHidMouse::move(int8_t dx, int8_t dy) {

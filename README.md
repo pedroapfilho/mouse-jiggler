@@ -18,7 +18,7 @@ Both boards use their BOOT button on GPIO 9.
 | SLOW | Random move within ±50 px every 60 s |
 | FAST | Random move within ±3 px every 1 s |
 | ZIGZAG | Move within ±15 px every 50 ms, turning to the next of four diagonal directions every 30 moves |
-| OFF | No movement, so the computer can go to sleep |
+| OFF | No movement and no Bluetooth advertising, so the computer can go to sleep and stay asleep |
 
 The pointer moves once as soon as a mode is selected, then at the mode's interval. The mode is saved, so the jiggler starts in the same mode the next time it is powered on.
 
@@ -52,9 +52,9 @@ Each press of BOOT switches the jiggler on or off.
 | Open white eyes | Jiggler is on (SLOW) and a computer is connected. The pupils look in the direction of the last pointer movement |
 | Closed white eyes | Jiggler is off, a computer is connected |
 | Closed dim grey eyes | No computer is connected, so no movement is sent |
-| Open dim grey eyes looking left and right | Pairing: waiting for another computer |
+| Closed eyes pulsing between grey and white | Pairing: waiting for another computer |
 
-While no computer is connected the eyes stay closed and grey whether the jiggler is on or off. BOOT still switches it, and the eyes open as soon as a computer connects to a jiggler that is on.
+The eyes open only while a computer is connected. While none is, they stay closed and grey whether the jiggler is on or off. BOOT still switches it, and the eyes open as soon as a computer connects to a jiggler that is on.
 
 Changes are animated: the lids open and close, the pupils glide to the new direction, and white fades to grey.
 
@@ -74,16 +74,17 @@ The USB-C port of the ESP32-C6 is a fixed-function serial and JTAG port. It powe
 
 ## Connection
 
-- Pair once: power the board, open the computer's Bluetooth settings and connect to the board's Bluetooth name.
+- Pair once: switch the jiggler on, open the computer's Bluetooth settings and connect to the board's Bluetooth name.
 - The jiggler moves the pointer only while a computer is connected.
-- After a disconnect (sleep, Bluetooth off, out of range) the board advertises again and a paired computer reconnects on its own.
+- While a mode is on, the board advertises after a disconnect (sleep, Bluetooth off, out of range) and a paired computer reconnects on its own. This can wake a computer that was put to sleep.
+- While the jiggler is OFF the board does not advertise. A computer that goes to sleep is not woken, and nothing reconnects until the jiggler is switched on again.
 - The board stops advertising while a computer is connected, so it serves one computer at a time. With several paired computers in range, the first one to connect gets it.
 
 ### Switching to another computer
 
 Hold BOOT for 2 seconds to start pairing. The board disconnects from its computer and refuses that computer while pairing lasts, so another one can take the connection: a computer that is already paired connects on its own, and a new one can be paired from its Bluetooth settings.
 
-Pairing ends when another computer connects, after 2 minutes, or when BOOT is held for 2 seconds again. After that the computer that was left can connect again. A hold does not change the mode.
+Pairing ends when another computer connects, after 2 minutes, or when BOOT is held for 2 seconds again. After that the computer that was left can connect again, if the jiggler is on. A hold does not change the mode, and it works while the jiggler is OFF.
 
 ## Build and flash
 
@@ -94,7 +95,7 @@ pio run -e esp32-c6-lcd-1-47 -t upload
 pio device monitor
 ```
 
-The serial monitor (115200 baud) prints the mode and connection changes.
+The serial monitor (115200 baud) prints the mode, connection and advertising changes.
 
 If the board was plugged in with BOOT held, it stays in download mode after flashing. Press RESET or replug it to start the firmware.
 
@@ -151,6 +152,7 @@ A device with one mode toggles on every press. A device with several modes selec
 | Symptom | Check |
 |---------|-------|
 | Computer still goes to sleep | The jiggler is OFF (LED dark, eyes closed), or no computer is connected (LED double-blinks, eyes are closed and dim grey) |
+| Computer wakes right after it is put to sleep | The jiggler is on and reconnects. Switch it off first |
 | Pointer does not move on this computer | Another paired computer has the connection. Hold BOOT for 2 seconds to hand it over to this one |
 | Computer does not reconnect after a firmware update | Remove the jiggler from the computer's Bluetooth devices and pair again |
 | Screen stays on the old image after flashing | The board is in download mode. Press RESET |

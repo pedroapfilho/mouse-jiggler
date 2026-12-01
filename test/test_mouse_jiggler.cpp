@@ -20,6 +20,7 @@ const JiggleMode ONLY_SLOW[] = {JiggleMode::SLOW};
 
 struct FakeMouse : Mouse {
   Link linkState = Link::CONNECTED;
+  bool reachable = false;
   int pairingStarts = 0;
   int pairingStops = 0;
   int moves = 0;
@@ -28,6 +29,7 @@ struct FakeMouse : Mouse {
 
   void begin() override {}
   Link link() override { return linkState; }
+  void setReachable(bool value) override { reachable = value; }
   void startPairing() override {
     pairingStarts++;
     linkState = Link::PAIRING;
@@ -263,6 +265,20 @@ void test_indicator_is_told_every_move() {
   TEST_ASSERT_EQUAL_INT8(rig.mouse.lastDy, rig.indicator.lastDy);
 }
 
+void test_mouse_is_reachable_only_while_a_mode_is_on() {
+  Rig rig(ONLY_SLOW, 1);
+  rig.jiggler.restoreMode(JiggleMode::OFF);
+  TEST_ASSERT_FALSE(rig.mouse.reachable);
+  rig.tap();
+  rig.advance(0);
+  TEST_ASSERT_TRUE(rig.mouse.reachable);
+  rig.tap();
+  rig.advance(0);
+  TEST_ASSERT_FALSE(rig.mouse.reachable);
+  rig.jiggler.restoreMode(JiggleMode::SLOW);
+  TEST_ASSERT_TRUE(rig.mouse.reachable);
+}
+
 void test_holding_the_button_starts_pairing_and_leaves_the_mode_alone() {
   Rig rig(ONLY_SLOW, 1);
   rig.jiggler.buttonDown(rig.now);
@@ -348,6 +364,7 @@ int runAllTests() {
   RUN_TEST(test_restores_an_offered_mode_and_rejects_any_other);
   RUN_TEST(test_indicator_shows_mode_and_connection);
   RUN_TEST(test_indicator_is_told_every_move);
+  RUN_TEST(test_mouse_is_reachable_only_while_a_mode_is_on);
   RUN_TEST(test_holding_the_button_starts_pairing_and_leaves_the_mode_alone);
   RUN_TEST(test_holding_the_button_while_pairing_stops_it);
   RUN_TEST(test_pairing_pauses_movement_and_reaches_the_indicator);
