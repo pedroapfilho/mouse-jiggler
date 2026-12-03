@@ -7,7 +7,7 @@ Firmware that turns an ESP32 board into a Bluetooth mouse which moves the pointe
 | Device | PlatformIO environment | Indicator | Modes | Bluetooth name |
 |--------|------------------------|-----------|-------|----------------|
 | ESP32-C3 DevKitM-1 | `esp32-c3-devkitm-1` | LED on GPIO 8 (active-LOW) | SLOW, FAST, ZIGZAG | Bluetooth Mouse |
-| Waveshare ESP32-C6-LCD-1.47 | `esp32-c6-lcd-1-47` | Eyes on the 172×320 LCD | SLOW (on/off) | Bluetooth Mouse 2 |
+| Waveshare ESP32-C6-LCD-1.47 | `esp32-c6-lcd-1-47` | Eyes on the 172×320 LCD | SLOW (on/off) | Bluetooth Mouse |
 
 Both boards use their BOOT button on GPIO 9.
 
@@ -70,7 +70,7 @@ Open eyes blink every 3 to 7 seconds. The blink is drawn by the main loop, so ey
 | LCD backlight | 22 |
 | RGB LED (kept off) | 8 |
 
-The USB-C port of the ESP32-C6 is a fixed-function serial and JTAG port. It powers and flashes the board but cannot act as a USB mouse, so this board connects over Bluetooth.
+The USB-C port of the ESP32-C6 is a fixed-function serial and JTAG port. It cannot act as a USB mouse, so this board connects over Bluetooth.
 
 ## Connection
 
@@ -86,18 +86,21 @@ Hold BOOT for 2 seconds to start pairing. The board disconnects from its compute
 
 Pairing ends when another computer connects, after 2 minutes, or when BOOT is held for 2 seconds again. After that the computer that was left can connect again, if the jiggler is on. A hold does not change the mode, and it works while the jiggler is OFF.
 
+## USB port
+
+The USB port only powers the board. The firmware switches the port's data lines off as soon as it starts, so the computer sees no USB device and does not ask to allow one. The chip's own boot code still shows a USB serial device for a moment after power-up, before the firmware runs.
+
 ## Build and flash
 
-Install [PlatformIO](https://platformio.org/install), then pick the environment of your board:
+Install [PlatformIO](https://platformio.org/install). The running firmware keeps USB data off, so put the board in download mode first: hold BOOT, press RESET, release BOOT (or plug the board in with BOOT held). Then pick the environment of your board:
 
 ```bash
 pio run -e esp32-c6-lcd-1-47 -t upload
-pio device monitor
 ```
 
-The serial monitor (115200 baud) prints the mode, connection and advertising changes.
+Press RESET or replug the board to start the new firmware.
 
-If the board was plugged in with BOOT held, it stays in download mode after flashing. Press RESET or replug it to start the firmware.
+The firmware logs the mode, connection and advertising changes at 115200 baud on the board's UART TX pin (`TXD` on the ESP32-C6 board, GPIO 21 on the ESP32-C3), not over USB.
 
 ## Tests
 
@@ -118,7 +121,8 @@ lib/
 ├── ble_hid_mouse/    Mouse over Bluetooth LE HID
 ├── led_indicator/    Indicator: blink patterns on one LED
 ├── eyes_display/     Indicator: eyes on a 172×320 ST7789 LCD
-└── tween/            Timed, interruptible value transitions for the eyes
+├── tween/            Timed, interruptible value transitions for the eyes
+└── usb_port/         Switches the USB port's data lines off, leaving power
 src/
 ├── esp32-c3-devkitm-1/main.cpp    Pins and parts of the ESP32-C3 board
 └── esp32-c6-lcd-1-47/main.cpp     Pins and parts of the ESP32-C6 LCD board
